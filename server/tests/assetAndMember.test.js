@@ -1,13 +1,10 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('node:path');
 const http = require('node:http');
 const mongoose = require('mongoose');
 
-require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
-
 const app = require('../src/app');
-const connectDB = require('../src/config/db');
+const { connectTestDatabase } = require('./helpers/testDatabase');
 const Asset = require('../src/models/Asset');
 const Member = require('../src/models/Member');
 const Loan = require('../src/models/Loan');
@@ -30,7 +27,7 @@ const request = async (endpoint, options = {}) => {
 
 describe('Asset & Member Management APIs', () => {
   before(async () => {
-    await connectDB();
+    await connectTestDatabase();
     await Asset.init();
     await Member.init();
     await Loan.init();

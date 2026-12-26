@@ -26,11 +26,17 @@ const issueAsset = async ({ assetId, memberId, dueDate }) => {
 
   try {
     await session.withTransaction(async () => {
-      const member = await Member.findById(memberId).session(session);
+      // Actual write to Member coordinates with concurrent deactivation inside transactions
+      const member = await Member.findOneAndUpdate(
+        { _id: memberId, isActive: true },
+        { $inc: { __v: 1 } },
+        { new: true, session }
+      );
       if (!member) {
-        throw createError('Member not found', 404);
-      }
-      if (!member.isActive) {
+        const existingMember = await Member.findById(memberId).session(session);
+        if (!existingMember) {
+          throw createError('Member not found', 404);
+        }
         throw createError('Inactive members cannot borrow assets', 400);
       }
 

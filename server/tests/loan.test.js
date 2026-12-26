@@ -1,13 +1,10 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('node:path');
 const http = require('node:http');
 const mongoose = require('mongoose');
 
-require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
-
 const app = require('../src/app');
-const connectDB = require('../src/config/db');
+const { connectTestDatabase } = require('./helpers/testDatabase');
 const Asset = require('../src/models/Asset');
 const Member = require('../src/models/Member');
 const Loan = require('../src/models/Loan');
@@ -40,7 +37,7 @@ describe('Loan Management API (/api/loans)', () => {
   let overdueLoanId;
 
   before(async () => {
-    await connectDB();
+    await connectTestDatabase();
     await Asset.init();
     await Member.init();
     await Loan.init();
@@ -385,6 +382,264 @@ describe('Loan Management API (/api/loans)', () => {
       assert.ok(lateNightIds.includes(dueTodayId));
       assert.ok(lateNightIds.includes(dueDay3Id));
       assert.equal(lateNightIds.includes(dueDay4Id), false);
+    });
+  });
+
+  describe('Concurrency Race Safeguards', () => {
+    const createRaceFixtures = async (suffix) => {
+      const asset = await Asset.create({
+        name: `Race Asset ${suffix}`,
+        assetTag: `RACE-${runId}-${suffix}`,
+        category: 'Laptop',
+        status: 'Available',
+      });
+      const member = await Member.create({
+        name: `Race Member ${suffix}`,
+        email: `race.${suffix}.${runId}@example.com`,
+        employeeId: `RACE-EMP-${runId}-${suffix}`,
+        department: 'Engineering',
+        isActive: true,
+      });
+      createdAssetIds.push(asset._id);
+      createdMemberIds.push(member._id);
+      return { asset, member };
+    };
+
+    it('serializes concurrent member deactivation (PATCH /deactivate) and loan issuance', async () => {
+      const { asset, member } = await createRaceFixtures('DEACT');
+      const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+      const [deactivateRes, loanRes] = await Promise.all([
+        request(`/api/members/${member._id.toString()}/deactivate`, { method: 'PATCH' }),
+        request('/api/loans', {
+          method: 'POST',
+          body: JSON.stringify({
+            assetId: asset._id.toString(),
+            memberId: member._id.toString(),
+            dueDate: futureDate,
+          }),
+        }),
+      ]);
+
+      if (loanRes.status === 201) {
+        createdLoanIds.push(loanRes.body.data._id);
+        assert.equal(loanRes.body.success, true);
+        assert.equal(deactivateRes.status, 409);
+        assert.equal(deactivateRes.body.success, false);
+
+        const [dbMember, dbAsset, activeLoans] = await Promise.all([
+          Member.findById(member._id),
+          Asset.findById(asset._id),
+          Loan.countDocuments({ asset: asset._id, member: member._id, status: 'ACTIVE' }),
+        ]);
+        assert.equal(dbMember.isActive, true);
+        assert.equal(dbAsset.status, 'Borrowed');
+        assert.equal(activeLoans, 1);
+      } else {
+        assert.equal(deactivateRes.status, 200);
+        assert.equal(deactivateRes.body.success, true);
+        assert.equal(loanRes.status, 400);
+        assert.equal(loanRes.body.success, false);
+
+        const [dbMember, dbAsset, totalLoans] = await Promise.all([
+          Member.findById(member._id),
+          Asset.findById(asset._id),
+          Loan.countDocuments({ asset: asset._id, member: member._id }),
+        ]);
+        assert.equal(dbMember.isActive, false);
+        assert.equal(dbAsset.status, 'Available');
+        assert.equal(totalLoans, 0);
+      }
+    });
+
+    it('serializes concurrent member update (PUT isActive=false) and loan issuance', async () => {
+      const { asset, member } = await createRaceFixtures('PUT-DEACT');
+      const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+      const [updateRes, loanRes] = await Promise.all([
+        request(`/api/members/${member._id.toString()}`, {
+          method: 'PUT',
+          body: JSON.stringify({ isActive: false }),
+        }),
+        request('/api/loans', {
+          method: 'POST',
+          body: JSON.stringify({
+            assetId: asset._id.toString(),
+            memberId: member._id.toString(),
+            dueDate: futureDate,
+          }),
+        }),
+      ]);
+
+      if (loanRes.status === 201) {
+        createdLoanIds.push(loanRes.body.data._id);
+        assert.equal(loanRes.body.success, true);
+        assert.equal(updateRes.status, 409);
+        assert.equal(updateRes.body.success, false);
+
+        const [dbMember, dbAsset, activeLoans] = await Promise.all([
+          Member.findById(member._id),
+          Asset.findById(asset._id),
+          Loan.countDocuments({ asset: asset._id, member: member._id, status: 'ACTIVE' }),
+        ]);
+        assert.equal(dbMember.isActive, true);
+        assert.equal(dbAsset.status, 'Borrowed');
+        assert.equal(activeLoans, 1);
+      } else {
+        assert.equal(updateRes.status, 200);
+        assert.equal(updateRes.body.success, true);
+        assert.equal(loanRes.status, 400);
+        assert.equal(loanRes.body.success, false);
+
+        const [dbMember, dbAsset, totalLoans] = await Promise.all([
+          Member.findById(member._id),
+          Asset.findById(asset._id),
+          Loan.countDocuments({ asset: asset._id, member: member._id }),
+        ]);
+        assert.equal(dbMember.isActive, false);
+        assert.equal(dbAsset.status, 'Available');
+        assert.equal(totalLoans, 0);
+      }
+    });
+
+    it('serializes concurrent asset Maintenance status update and loan issuance', async () => {
+      const { asset, member } = await createRaceFixtures('MAINT');
+      const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+      const [updateRes, loanRes] = await Promise.all([
+        request(`/api/assets/${asset._id.toString()}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: 'Maintenance' }),
+        }),
+        request('/api/loans', {
+          method: 'POST',
+          body: JSON.stringify({
+            assetId: asset._id.toString(),
+            memberId: member._id.toString(),
+            dueDate: futureDate,
+          }),
+        }),
+      ]);
+
+      if (loanRes.status === 201) {
+        createdLoanIds.push(loanRes.body.data._id);
+        assert.equal(loanRes.body.success, true);
+        assert.equal(updateRes.status, 409);
+        assert.equal(updateRes.body.success, false);
+
+        const [dbAsset, activeLoans] = await Promise.all([
+          Asset.findById(asset._id),
+          Loan.countDocuments({ asset: asset._id, status: 'ACTIVE' }),
+        ]);
+        assert.equal(dbAsset.status, 'Borrowed');
+        assert.equal(activeLoans, 1);
+      } else {
+        assert.equal(updateRes.status, 200);
+        assert.equal(updateRes.body.success, true);
+        assert.equal(loanRes.status, 409);
+        assert.equal(loanRes.body.success, false);
+
+        const [dbAsset, totalLoans] = await Promise.all([
+          Asset.findById(asset._id),
+          Loan.countDocuments({ asset: asset._id }),
+        ]);
+        assert.equal(dbAsset.status, 'Maintenance');
+        assert.equal(totalLoans, 0);
+      }
+    });
+
+    it('serializes concurrent asset deletion and loan issuance', async () => {
+      const { asset, member } = await createRaceFixtures('DEL');
+      const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+      const [deleteRes, loanRes] = await Promise.all([
+        request(`/api/assets/${asset._id.toString()}`, { method: 'DELETE' }),
+        request('/api/loans', {
+          method: 'POST',
+          body: JSON.stringify({
+            assetId: asset._id.toString(),
+            memberId: member._id.toString(),
+            dueDate: futureDate,
+          }),
+        }),
+      ]);
+
+      if (loanRes.status === 201) {
+        createdLoanIds.push(loanRes.body.data._id);
+        assert.equal(loanRes.body.success, true);
+        assert.equal(deleteRes.status, 409);
+        assert.equal(deleteRes.body.success, false);
+
+        const [dbAsset, activeLoans] = await Promise.all([
+          Asset.findById(asset._id),
+          Loan.countDocuments({ asset: asset._id, status: 'ACTIVE' }),
+        ]);
+        assert.ok(dbAsset);
+        assert.equal(dbAsset.status, 'Borrowed');
+        assert.equal(activeLoans, 1);
+      } else {
+        assert.equal(deleteRes.status, 200);
+        assert.equal(deleteRes.body.success, true);
+        assert.equal(loanRes.status, 404);
+        assert.equal(loanRes.body.success, false);
+
+        const [dbAsset, totalLoans] = await Promise.all([
+          Asset.findById(asset._id),
+          Loan.countDocuments({ asset: asset._id }),
+        ]);
+        assert.equal(dbAsset, null);
+        assert.equal(totalLoans, 0);
+      }
+    });
+
+    it('enforces deterministic sequential ordering after loan issuance and after asset/member state changes', async () => {
+      const { asset, member } = await createRaceFixtures('SEQ');
+      const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+      const issued = await request('/api/loans', {
+        method: 'POST',
+        body: JSON.stringify({
+          assetId: asset._id.toString(),
+          memberId: member._id.toString(),
+          dueDate: futureDate,
+        }),
+      });
+      assert.equal(issued.status, 201);
+      createdLoanIds.push(issued.body.data._id);
+
+      const deactAfterLoan = await request(`/api/members/${member._id.toString()}/deactivate`, {
+        method: 'PATCH',
+      });
+      assert.equal(deactAfterLoan.status, 409);
+
+      const maintAfterLoan = await request(`/api/assets/${asset._id.toString()}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status: 'Maintenance' }),
+      });
+      assert.equal(maintAfterLoan.status, 409);
+
+      const deleteAfterLoan = await request(`/api/assets/${asset._id.toString()}`, {
+        method: 'DELETE',
+      });
+      assert.equal(deleteAfterLoan.status, 409);
+
+      // Reverse order: delete an available asset first, then attempt to issue a loan
+      const { asset: deletedAsset, member: activeM } = await createRaceFixtures('SEQ-DEL');
+      const delRes = await request(`/api/assets/${deletedAsset._id.toString()}`, {
+        method: 'DELETE',
+      });
+      assert.equal(delRes.status, 200);
+
+      const issueAfterDelete = await request('/api/loans', {
+        method: 'POST',
+        body: JSON.stringify({
+          assetId: deletedAsset._id.toString(),
+          memberId: activeM._id.toString(),
+          dueDate: futureDate,
+        }),
+      });
+      assert.equal(issueAfterDelete.status, 404);
+      assert.equal(await Loan.countDocuments({ asset: deletedAsset._id }), 0);
     });
   });
 });
