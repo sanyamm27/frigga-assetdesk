@@ -1,42 +1,78 @@
 # AssetDesk
 
-An Office Equipment Lending and Tracking System built with the MERN stack (MongoDB, Express.js, React, Node.js) for the Frigga Cloud Labs technical assessment.
+**Office Equipment Lending & Tracking System** built with the MERN stack (MongoDB, Express.js, React.js, Node.js) for the Frigga Cloud Labs technical assessment.
+
+- **Project Documentation (PDF):** [docs/AssetDesk_Project_Documentation.pdf](docs/AssetDesk_Project_Documentation.pdf)
+- **Live Frontend:** https://assetdesk-client.onrender.com
+- **Live Backend API:** https://assetdesk-api-qico8.onrender.com
+- **GitHub Repository:** https://github.com/sanyamm27/frigga-assetdesk
 
 ---
 
 ## Table of Contents
 
+- [Project Description](#project-description)
 - [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Architecture & Project Structure](#architecture--project-structure)
-- [Prerequisites](#prerequisites)
-- [Installation & Environment Setup](#installation--environment-setup)
-- [Running & Testing](#running--testing)
-- [Database Models & Business Rules](#database-models--business-rules)
-- [API Reference](#api-reference)
+- [Technology Stack and Architecture](#technology-stack-and-architecture)
+- [Installation and Execution](#installation-and-execution)
+- [Screenshots](#screenshots)
+- [Testing and Known Limitations](#testing-and-known-limitations)
+- [Code0 Usage Experience](#code0-usage-experience)
+
+---
+
+## Project Description
+
+AssetDesk is a full-stack web application designed to replace manual spreadsheets and ad-hoc equipment sign-out logs in an organization. Tracking laptops, monitors, cameras, and accessories manually often leads to double-bookings, unclear asset custody, missed return dates, and accidental deletion or deactivation of records with active loans.
+
+AssetDesk provides a centralized, concurrency-safe inventory and lending workflow for:
+- **Administrators (`admin`)**: IT/operations leads who manage equipment inventory, team members, user accounts, and lending workflows.
+- **Operators (`operator`)**: Front-desk or support staff who monitor dashboard metrics, view inventory and minimized member details, and issue or return equipment.
 
 ---
 
 ## Features
 
-- **Dashboard:** Live KPI cards (Total Assets, Available Assets, Borrowed Assets, Overdue Loans), **Needs Attention** table combining overdue and due-soon loans (next 3 days in IST) with one-click Return, **Quick Actions** (Add Member, Add Asset, Issue Asset), **Recent Loan Activity**, **Recently Added Assets**, and **Equipment Utilization** (`Borrowed / (Available + Borrowed)`).
-- **Asset Management:** Create, edit, and delete equipment; real-time search by name or asset tag; simultaneous Category and Status filters; **Current Holder** visibility derived from active loans.
-- **Member Management:** Add and edit team members, search by name/email/employee ID, filter by department, and deactivate members (preserving loan history).
-- **Loan Management:** Transactional equipment issue and return workflows, filter tabs (**All**, **Active**, **Returned**, **Overdue**), search by asset or member details, and IST (`Asia/Kolkata`) due-date handling.
+- **Authentication and Session Management:** Server-side sessions stored in MongoDB (`express-session` + `connect-mongo`), `HttpOnly` session cookies, environment-aware `Secure` and `SameSite` settings, session ID regeneration on login and password change, session destruction on logout, and automatic expired-session handling on the frontend.
+- **Role-Based Access Control (Admin and Operator):** Reusable `requireAuth` and `requireRole` middleware that revalidates account existence, `isActive` status, `role`, and `sessionVersion` on every authenticated request; admin-only user management (`GET /api/users`, `POST /api/users`, `PATCH /api/users/:id`) with protection against disabling or demoting the last active admin; and field minimization for operators on member and loan responses.
+- **Asset Management:** Create, edit, and delete equipment (Admin); view inventory, search by name or asset tag, filter by category and status, and view **Current Holder** derived from active loans.
+- **Member Management:** Create, edit, and deactivate team members (Admin); search by name, employee ID, or email (Admin); filter by department; and preserve loan history while blocking deactivation of members holding active loans.
+- **Equipment Issue and Return Workflows:** Transactional loan issuance (`POST /api/loans`) and return (`PATCH /api/loans/:id/return`) using MongoDB replica-set transactions and atomic conditional updates to prevent double-borrowing, double-returns, and stale-state races.
+- **Loan History and Status Tracking:** Filterable loan table (**All**, **Active**, **Returned**, **Overdue**) with pagination and search across asset and member fields.
+- **Due-Soon and Overdue Loan Monitoring:** IST (`Asia/Kolkata`) calendar-day normalization for `YYYY-MM-DD` due dates, dynamic `isOverdue` computation, `GET /api/loans/overdue`, and `GET /api/loans/due-soon`.
+- **Dashboard and Asset Availability Overview:** Live KPI cards (Total, Available, Borrowed, Overdue), **Needs Attention** table (overdue + due-soon loans with one-click Return), role-aware **Quick Actions**, **Recent Loan Activity**, **Recently Added Assets**, and **Equipment Utilization** percentage.
+- **Password Management and Security Features:** Argon2id password hashing (`argon2`), authenticated `POST /api/auth/change-password` (verifies current password, increments `sessionVersion`, invalidates other active sessions, and regenerates the current session), `X-CSRF-Token` validation on state-changing requests, login rate limiting (`express-rate-limit`), and a one-time CLI administrator bootstrap script (`npm run bootstrap:admin`).
 
 ---
 
-## Tech Stack
+## Technology Stack and Architecture
 
-- **Frontend:** React 19, Vite, Tailwind CSS v4 (`@tailwindcss/vite`), Axios, React Router v7, Lucide React
-- **Backend:** Node.js, Express.js, MongoDB, Mongoose, `dotenv`, `cors`
-- **Testing:** Node.js built-in test runner (`node --test`)
+### Technology Stack
+- **Frontend:** React 19 (`react`, `react-dom`), Vite 6 (`vite`, `@vitejs/plugin-react`), Tailwind CSS v4 (`tailwindcss`, `@tailwindcss/vite`), Axios (`axios`), React Router v7 (`react-router-dom`), Lucide React (`lucide-react`).
+- **Backend:** Node.js, Express.js (`express`), Mongoose (`mongoose`), `express-session`, `connect-mongo`, `argon2`, `express-rate-limit`, `cors`, `dotenv`.
+- **Database:** MongoDB Atlas (replica-set cluster supporting multi-document ACID transactions and TTL session storage).
+- **Testing:** Node.js built-in test runner (`node --test`).
 
----
+### System Architecture
 
-## Architecture & Project Structure
+The React frontend communicates with the Express REST API over HTTPS using Axios configured with `withCredentials: true` and automatic `X-CSRF-Token` injection. Express validates session cookies against MongoDB (`sessions`), revalidates the user in `users`, enforces RBAC and request validators, and executes business logic in transactional service modules against MongoDB Atlas.
 
-The backend uses a layered architecture (`routes -> validators -> controllers -> services -> models`), with centralized error handling (`createError`, `notFound`, `errorHandler`) and IST date utilities (`server/src/utils/dateUtils.js`). The frontend uses a dedicated Axios service layer (`client/src/api/`) and modular UI components.
+```mermaid
+flowchart LR
+  UI["React 19 + Vite Frontend<br/>(AuthContext, Axios, ProtectedRoute)"]
+  API["Express 4 API<br/>(CORS, express-session, CSRF, Rate Limit)"]
+  MW["Auth & RBAC Middleware<br/>(requireAuth, requireRole, Validators)"]
+  SVC["Service Layer<br/>(authService, userService, assetService, memberService, loanService)"]
+  DB[("MongoDB Atlas Replica Set<br/>users | assets | members | loans | sessions")]
+
+  UI -- "HTTPS + Session Cookie + X-CSRF-Token" --> API
+  API --> MW
+  MW --> SVC
+  SVC -- "Mongoose + ACID Transactions" --> DB
+  API -- "Session Store (connect-mongo)" --> DB
+```
+
+### Repository Structure
 
 ```text
 frigga-assetdesk/
@@ -45,27 +81,31 @@ frigga-assetdesk/
 │   ├── package.json
 │   ├── vite.config.js
 │   └── src/
-│       ├── api/            # Axios client & domain services (assetsApi, membersApi, loansApi)
-│       ├── components/     # Layout, modals, StatCard, StatusBadge, ConfirmDialog, Toast
-│       ├── pages/          # DashboardPage, AssetsPage, MembersPage, LoansPage
-│       ├── utils/          # IST date formatting & overdue status helpers
+│       ├── api/            # apiClient, authApi, usersApi, assetsApi, membersApi, loansApi
+│       ├── components/     # Layout, ProtectedRoute, modals, ChangePasswordModal, Toast
+│       ├── context/        # AuthContext
+│       ├── pages/          # LoginPage, DashboardPage, AssetsPage, MembersPage, LoansPage, UsersPage
+│       ├── utils/          # IST date formatting & overdue helpers
 │       └── App.jsx
 ├── server/
 │   ├── .env.example
+│   ├── .env.test.example
 │   ├── package.json
 │   ├── server.js           # Entry point (loads .env, connects DB, starts Express)
+│   ├── scripts/            # bootstrapAdmin.js (one-time admin CLI)
 │   ├── src/
-│   │   ├── app.js          # Express middleware & route mounting
-│   │   ├── config/         # MongoDB Atlas / Mongoose connection (db.js)
-│   │   ├── controllers/    # HTTP request/response handlers
-│   │   ├── middleware/     # errorHandler, validateObjectId
-│   │   ├── models/         # Asset, Member, Loan schemas
-│   │   ├── routes/         # healthRoutes, assetRoutes, memberRoutes, loanRoutes
+│   │   ├── app.js          # Express middleware, LazyMongoStore session, route mounting
+│   │   ├── config/         # db.js (dev + isolated test DB guardrails), env.js
+│   │   ├── controllers/    # auth, user, asset, member, loan controllers
+│   │   ├── middleware/     # authMiddleware, csrfMiddleware, errorHandler, validateObjectId
+│   │   ├── models/         # User, Asset, Member, Loan schemas
+│   │   ├── routes/         # healthRoutes, authRoutes, userRoutes, assetRoutes, memberRoutes, loanRoutes
 │   │   ├── services/       # Business logic & MongoDB transactions
-│   │   ├── utils/          # IST date normalization & boundary helpers
-│   │   └── validators/     # Request body & query validation
-│   └── tests/              # Automated integration & unit tests
+│   │   ├── utils/          # dateUtils.js, passwordUtils.js
+│   │   └── validators/     # Request body & query validators
+│   └── tests/              # Unit, security, RBAC, concurrency, and API integration tests
 ├── docs/
+│   ├── AssetDesk_Project_Documentation.pdf
 │   ├── CODE0_USAGE.md
 │   └── screenshots/
 ├── .gitignore
@@ -74,169 +114,144 @@ frigga-assetdesk/
 
 ---
 
-## Prerequisites
+## Installation and Execution
 
-- **Node.js** v18+ (v20+ recommended for `node --watch` and `node --test`)
+### Prerequisites
+- **Node.js** v18+ (v20+ recommended)
 - **npm**
-- **MongoDB** (MongoDB Atlas cluster or local replica set supporting transactions)
+- **MongoDB Atlas** or a local MongoDB replica set (required for Mongoose transactions)
 
----
-
-## Installation & Environment Setup
-
-### 1. Backend (`server/`)
+### 1. Clone the Repository
 
 ```bash
-cd server
-npm install
-cp .env.example .env
+git clone https://github.com/sanyamm27/frigga-assetdesk.git
+cd frigga-assetdesk
 ```
 
-Configure `server/.env` (see [server/.env.example](server/.env.example)):
-
-```env
-PORT=5000
-NODE_ENV=development
-MONGODB_URI=mongodb://localhost:27017/assetdesk
-CLIENT_URL=http://localhost:5173
-```
-
-### 2. Frontend (`client/`)
+### 2. Install Dependencies
 
 ```bash
-cd client
-npm install
-cp .env.example .env
+npm --prefix server install
+npm --prefix client install
 ```
 
-Configure `client/.env` (see [client/.env.example](client/.env.example)):
+### 3. Configure Environment Variables
 
-```env
-VITE_API_URL=http://localhost:5000/api
-```
+Copy the example environment files and populate your own values (never commit `.env` or `.env.test` files):
 
----
+- **Backend (`server/.env`)** — template in [server/.env.example](server/.env.example):
+  ```env
+  PORT=5000
+  NODE_ENV=development
+  MONGODB_URI=mongodb://localhost:27017/assetdesk
+  CLIENT_URL=http://localhost:5173
+  SESSION_SECRET=REPLACE_WITH_AT_LEAST_32_CHARACTER_RANDOM_SECRET
+  BOOTSTRAP_ADMIN_NAME=AssetDesk Admin
+  BOOTSTRAP_ADMIN_EMAIL=admin@example.com
+  BOOTSTRAP_ADMIN_PASSWORD=REPLACE_WITH_STRONG_PASSWORD
+  ```
+  For cross-domain HTTPS deployments (e.g., separate Render frontend and backend domains), set `NODE_ENV=production`, `CROSS_SITE_COOKIES=true`, `SESSION_SECRET` (minimum 32 characters), and the exact `CLIENT_URL`.
 
-## Running & Testing
+- **Backend Tests (`server/.env.test`)** — template in [server/.env.test.example](server/.env.test.example):
+  ```env
+  ASSETDESK_TEST_ENV=true
+  MONGODB_TEST_URI=mongodb://USERNAME:PASSWORD@HOST1:27017,HOST2:27017,HOST3:27017/assetdesk_test?replicaSet=REPLICA_SET_NAME&authSource=admin
+  SESSION_SECRET=REPLACE_WITH_TEST_SESSION_SECRET_32_CHARS
+  ```
+  Integration tests fail closed unless `ASSETDESK_TEST_ENV=true` and `MONGODB_TEST_URI` points to a replica-set `assetdesk_test` database distinct from `MONGODB_URI`.
 
-### Development
+- **Frontend (`client/.env`)** — template in [client/.env.example](client/.env.example):
+  ```env
+  VITE_API_URL=http://localhost:5000/api
+  ```
 
-Run backend and frontend in separate terminals:
+### 4. Bootstrap Initial Administrator
+
+Run once from the repository root after configuring `BOOTSTRAP_ADMIN_*` in `server/.env`:
 
 ```bash
-# Terminal 1 – Backend (http://localhost:5000)
-cd server
-npm run dev
-
-# Terminal 2 – Frontend (http://localhost:5173)
-cd client
-npm run dev
+npm --prefix server run bootstrap:admin
 ```
 
-### Production & Tests
+### 5. Run the Application
 
 ```bash
-# Backend production start
-cd server && npm start
+# Terminal 1 — Backend API (http://localhost:5000)
+npm --prefix server run dev
 
-# Backend automated test suite (runs against MONGODB_URI)
-cd server && npm test
+# Terminal 2 — Frontend App (http://localhost:5173)
+npm --prefix client run dev
+```
+
+For production backend start:
+
+```bash
+npm --prefix server start
+```
+
+### 6. Run Backend Tests and Production Frontend Build
+
+```bash
+# Backend test suite (uses isolated assetdesk_test database)
+npm --prefix server test
 
 # Frontend production build
-cd client && npm run build
+npm --prefix client run build
 ```
 
 ---
 
-## Database Models & Business Rules
+## Screenshots
 
-### Models
-- **Asset (`Asset.js`):** `name` (required), `assetTag` (required, unique), `category` (required), `serialNumber`, `condition` (`Good` | `Fair` | `Poor`), `status` (`Available` | `Borrowed` | `Maintenance`), timestamps.
-- **Member (`Member.js`):** `name` (required), `email` (required, unique, validated), `employeeId` (required, unique), `department` (required), `isActive` (default `true`), timestamps.
-- **Loan (`Loan.js`):** `asset` (ObjectId -> Asset), `member` (ObjectId -> Member), `issueDate`, `dueDate` (required), `returnDate` (nullable), `status` (`ACTIVE` | `RETURNED`), `isOverdue` virtual, timestamps, and a partial unique index `{ asset: 1 }` where `status: 'ACTIVE'`.
+Application screenshots are stored in [docs/screenshots/](docs/screenshots/):
 
-### Key Business Rules
-- **Transactional Issue & Return:** Issuing and returning loans run inside Mongoose `session.withTransaction(...)` with atomic `findOneAndUpdate` preconditions to prevent double-borrowing and double-returning under concurrent requests.
-- **Loan History & Deactivation Safeguards:**
-  - Assets with any loan history (`ACTIVE` or `RETURNED`) cannot be deleted (`409 Conflict`).
-  - Borrowed assets cannot have their status manually changed away from `Borrowed` (`409 Conflict`).
-  - Members holding `ACTIVE` loans cannot be deactivated via `PATCH /api/members/:id/deactivate` or `PUT /api/members/:id` (`isActive: false`) (`409 Conflict`).
-  - Inactive members cannot borrow equipment (`400 Bad Request`).
-- **IST (`Asia/Kolkata`) Date Handling:** Date-only `dueDate` values (`YYYY-MM-DD`) are normalized to `23:59:59.999+05:30`. A loan is overdue only when `status === 'ACTIVE'` and the current time is strictly past `dueDate`. `RETURNED` loans are never overdue.
+| Screen | File |
+|---|---|
+| Login Page | [docs/screenshots/login.png](docs/screenshots/login.png) |
+| Dashboard Overview | [docs/screenshots/dashboard.png](docs/screenshots/dashboard.png) |
+| Assets Management | [docs/screenshots/assets.png](docs/screenshots/assets.png) |
+| Members Management | [docs/screenshots/members.png](docs/screenshots/members.png) |
+| Loans & Tracking | [docs/screenshots/loans.png](docs/screenshots/loans.png) |
+| User Accounts (Admin) | [docs/screenshots/users.png](docs/screenshots/users.png) |
 
 ---
 
-## API Reference
+## Testing and Known Limitations
 
-All endpoints are prefixed with `/api`. Errors return `{ "success": false, "message": "..." }` with standard HTTP codes (`400`, `404`, `409`, `500`).
+### Verified Results
+- **Backend Automated Tests (`npm --prefix server test`):** **62/62 tests passed** across **16 suites** (0 failed, 0 cancelled, 0 skipped) against the isolated `assetdesk_test` replica-set database, covering authentication, RBAC, CSRF, rate limiting, bootstrap safety, IST date handling, asset/member/loan CRUD, and concurrency race safeguards.
+- **Frontend Production Build (`npm --prefix client run build`):** **Passed** (`vite build` bundled 2352 modules cleanly).
+- **Production API Health Check:** `GET /api/health` on the deployed backend was manually verified to return `status: ok` and `database: connected`.
 
-### Health
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/health` | Returns service status and live Mongoose connection state (`connected` / `disconnected`). |
+### Known Limitations
+- **Per-instance login rate limiter:** `express-rate-limit` uses its default in-memory store, which tracks attempts per server process rather than across horizontally scaled instances.
+- **No self-service email password reset:** Authenticated users can change their own password (`POST /api/auth/change-password`), and admins can update user passwords (`PATCH /api/users/:id`), but there is no automated email forgot-password flow.
+- **Session store serialization format:** `MongoStore` uses `stringify: false` so `change-password` can delete other sessions via `'session.userId'`; any legacy stringified session documents from prior configurations would be rejected via `sessionVersion` mismatch rather than deleted by the query.
+- **Render free-tier cold starts:** Hosted Render services spin down after inactivity, which can introduce an initial startup delay on the first request.
 
-### Assets (`/api/assets`)
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/assets` | Create a new asset (`name`, `assetTag`, `category` required). |
-| `GET` | `/api/assets` | List all assets sorted by `createdAt` descending. |
-| `GET` | `/api/assets/:id` | Get a single asset by MongoDB ID. |
-| `PUT` | `/api/assets/:id` | Update asset details (guards conflicting `Borrowed` status changes). |
-| `DELETE` | `/api/assets/:id` | Delete an asset (rejected with `409` if any loan history exists). |
+---
 
-### Members (`/api/members`)
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/members` | Create a new member (`name`, `email`, `employeeId`, `department` required). |
-| `GET` | `/api/members` | List all members sorted by `createdAt` descending. |
-| `GET` | `/api/members/:id` | Get a single member by MongoDB ID. |
-| `PUT` | `/api/members/:id` | Update member details (blocks `isActive: false` if active loans exist). |
-| `PATCH` | `/api/members/:id/deactivate` | Deactivate a member (rejected with `409` if active loans exist). |
+## Code0 Usage Experience
 
-### Loans (`/api/loans`)
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/loans` | Issue an `Available` asset to an active member (`{ assetId, memberId, dueDate }`). |
-| `PATCH` | `/api/loans/:id/return` | Return an `ACTIVE` loan and set the asset back to `Available`. |
-| `GET` | `/api/loans` | List all loans (supports `?status=ACTIVE\|RETURNED`, `?page=1&limit=20`). |
-| `GET` | `/api/loans/active` | List all currently `ACTIVE` loans with populated `asset` and `member`. |
-| `GET` | `/api/loans/overdue` | List `ACTIVE` loans past their IST `dueDate`. |
-| `GET` | `/api/loans/due-soon` | List `ACTIVE` loans due within `?days=3` IST calendar days (`1`–`7`, default `3`). |
-| `GET` | `/api/loans/:id` | Get a single populated loan by MongoDB ID. |
+AI-assisted development and review were structured around clear separation of responsibilities:
+- **Code0:** Analysis, codebase investigation, concurrency/security auditing, and second-pass review assistance.
+- **Antigravity:** Repository implementation, refactoring, test authoring, and documentation updates.
+- **Developer:** Architectural decisions, independent code review, verification, and testing sign-off.
 
-**Sample `POST /api/loans` Request & Response (`201 Created`):**
+### Activity 1 — Codebase and Architecture Audit
+- **How Code0 helped:** Reviewed the MERN project structure, authentication and session design, role-based authorization boundaries, asset/member management, loan workflows, and potential reliability or security concerns.
+- **Independent verification:** Inspected the relevant source files (`server/src/app.js`, controllers, services, routes, models, and React pages) and checked each finding against actual application behaviour.
+- **Outcome:** Identified and prioritized concrete areas for investigation and hardening, including test database isolation, concurrency edge cases, and session/RBAC enforcement.
+- **Learning:** Learned how to use AI-assisted code review systematically to understand a full-stack codebase and triage architectural and security risks.
 
-```json
-// Request
-{
-  "assetId": "676c00000000000000000001",
-  "memberId": "676c00000000000000000002",
-  "dueDate": "2026-12-30"
-}
-```
+### Activity 2 — Concurrency and Data-Integrity Investigation
+- **How Code0 helped:** Investigated race conditions involving concurrent loan issuance versus member deactivation, member updates, asset status updates, and asset deletion.
+- **Independent verification:** Reviewed the service-layer transaction implementation (`loanService.js`, `memberService.js`, `assetService.js`) and executed backend integration tests covering overlapping concurrent HTTP requests and deterministic sequential ordering.
+- **Outcome:** MongoDB replica-set transaction safeguards with atomic conditional updates and version-key coordination were implemented and verified through the backend test suite.
+- **Learning:** Gained practical understanding of race conditions, MongoDB snapshot isolation, write conflicts, and protecting data integrity under concurrent operations.
 
-```json
-// Response
-{
-  "success": true,
-  "data": {
-    "_id": "676c00000000000000000003",
-    "asset": {
-      "_id": "676c00000000000000000001",
-      "name": "MacBook Pro 14",
-      "assetTag": "LAP-001",
-      "status": "Borrowed"
-    },
-    "member": {
-      "_id": "676c00000000000000000002",
-      "name": "Priya Nair",
-      "email": "priya@company.com",
-      "isActive": true
-    },
-    "dueDate": "2026-12-30T18:29:59.999Z",
-    "returnDate": null,
-    "status": "ACTIVE",
-    "isOverdue": false
-  }
-}
-```
+### Activity 3 — Second-Pass Review and Verification
+- **How Code0 helped:** Reviewed earlier findings, corrective implementations (including structured BSON session invalidation and `sessionVersion` checks), and potential regressions.
+- **Independent verification:** Ran the complete backend test suite (`npm --prefix server test`), frontend production build (`npm --prefix client run build`), and manual checks of the deployed application and `/api/health` endpoint.
+- **Outcome:** Final recorded verification showed **62/62 backend tests passing**, a successful frontend production build, and a healthy production API.
+- **Learning:** Reinforced the importance of independent verification, regression testing, and validating every AI-generated suggestion against actual runtime and test evidence rather than assuming correctness.
