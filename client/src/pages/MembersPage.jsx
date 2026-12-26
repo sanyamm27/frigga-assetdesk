@@ -54,7 +54,7 @@ function MembersPage() {
       const matchesSearch =
         !query ||
         member.name.toLowerCase().includes(query) ||
-        member.email.toLowerCase().includes(query) ||
+        (member.email || '').toLowerCase().includes(query) ||
         member.employeeId.toLowerCase().includes(query);
       const matchesDept = departmentFilter === 'ALL' || member.department === departmentFilter;
       return matchesSearch && matchesDept;

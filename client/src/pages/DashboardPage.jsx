@@ -30,8 +30,10 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import Toast from '../components/Toast';
 import { LoadingState, ErrorState } from '../components/StateFeedback';
 import { formatDate, getLoanDisplayStatus } from '../utils/formatters';
+import { useAuth } from '../context/AuthContext';
 
 function DashboardPage() {
+  const { isAdmin } = useAuth();
   const [assets, setAssets] = useState([]);
   const [members, setMembers] = useState([]);
   const [loans, setLoans] = useState([]);
@@ -197,29 +199,33 @@ function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setFormError('');
-              setMemberModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          >
-            <UserPlus className="h-4 w-4 text-slate-500" />
-            Add Member
-          </button>
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setFormError('');
+                  setMemberModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+                <UserPlus className="h-4 w-4 text-slate-500" />
+                Add Member
+              </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setFormError('');
-              setAssetModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          >
-            <Plus className="h-4 w-4 text-slate-500" />
-            Add Asset
-          </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFormError('');
+                  setAssetModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+                <Plus className="h-4 w-4 text-slate-500" />
+                Add Asset
+              </button>
+            </>
+          )}
 
           <button
             type="button"
