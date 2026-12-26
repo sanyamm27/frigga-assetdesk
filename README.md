@@ -11,6 +11,7 @@
 
 ## Table of Contents
 
+- [Documentation](#documentation)
 - [Project Description](#project-description)
 - [Features](#features)
 - [Technology Stack and Architecture](#technology-stack-and-architecture)
@@ -18,6 +19,15 @@
 - [Screenshots](#screenshots)
 - [Testing and Known Limitations](#testing-and-known-limitations)
 - [Code0 Usage Experience](#code0-usage-experience)
+
+---
+
+## Documentation
+
+Full project and AI-usage documentation is available in the `docs/` directory:
+
+- [Project Documentation](docs/AssetDesk_Project_Documentation.pdf) — Complete 12-page technical assessment report covering system architecture, database design, RBAC permissions, authentication/security controls, concurrency safeguards, verified test results, deployment configuration, and application screenshots.
+- [Code0 Development Usage Report](docs/AssetDesk_Code0_Usage_Report.pdf) — 4-page report documenting how Code0 assisted with codebase auditing, concurrency/data-integrity investigation, and second-pass verification, including independent verification evidence and role separation.
 
 ---
 
@@ -105,6 +115,7 @@ frigga-assetdesk/
 │   │   └── validators/     # Request body & query validators
 │   └── tests/              # Unit, security, RBAC, concurrency, and API integration tests
 ├── docs/
+│   ├── AssetDesk_Code0_Usage_Report.pdf
 │   ├── AssetDesk_Project_Documentation.pdf
 │   ├── CODE0_USAGE.md
 │   └── screenshots/
