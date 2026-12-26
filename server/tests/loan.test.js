@@ -5,27 +5,22 @@ const mongoose = require('mongoose');
 
 const app = require('../src/app');
 const { connectTestDatabase } = require('./helpers/testDatabase');
+const { createAuthenticatedClient } = require('./helpers/testAuth');
 const Asset = require('../src/models/Asset');
 const Member = require('../src/models/Member');
 const Loan = require('../src/models/Loan');
+const User = require('../src/models/User');
 const loanService = require('../src/services/loanService');
 const { parseDueDateIST, getTodayISTString } = require('../src/utils/dateUtils');
 
 let server;
 let baseUrl;
+let request;
 const createdAssetIds = [];
 const createdMemberIds = [];
 const createdLoanIds = [];
+const createdUserIds = [];
 const runId = Date.now();
-
-const request = async (endpoint, options = {}) => {
-  const response = await fetch(`${baseUrl}${endpoint}`, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
-  const body = await response.json();
-  return { status: response.status, body };
-};
 
 describe('Loan Management API (/api/loans)', () => {
   let availableAsset;
@@ -41,11 +36,21 @@ describe('Loan Management API (/api/loans)', () => {
     await Asset.init();
     await Member.init();
     await Loan.init();
+    await User.init();
 
     server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, resolve));
     const { port } = server.address();
     baseUrl = `http://127.0.0.1:${port}`;
+
+    const authClient = await createAuthenticatedClient(baseUrl, {
+      displayName: 'Loan Test Admin',
+      email: `loan.admin.${runId}@example.com`,
+      password: 'TestAdminPass#2026',
+      role: 'admin',
+      createdUserIds,
+    });
+    request = authClient.request;
 
     availableAsset = await Asset.create({
       name: 'Loan Test Laptop',
@@ -104,6 +109,9 @@ describe('Loan Management API (/api/loans)', () => {
     }
     if (createdMemberIds.length > 0) {
       await Member.deleteMany({ _id: { $in: createdMemberIds } });
+    }
+    if (createdUserIds.length > 0) {
+      await User.deleteMany({ _id: { $in: createdUserIds } });
     }
     if (server) {
       await new Promise((resolve) => server.close(resolve));

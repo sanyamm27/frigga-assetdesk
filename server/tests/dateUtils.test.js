@@ -7,9 +7,11 @@ const mongoose = require('mongoose');
 
 const app = require('../src/app');
 const { connectTestDatabase } = require('./helpers/testDatabase');
+const { createAuthenticatedClient } = require('./helpers/testAuth');
 const Asset = require('../src/models/Asset');
 const Member = require('../src/models/Member');
 const Loan = require('../src/models/Loan');
+const User = require('../src/models/User');
 const {
   parseDueDateIST,
   isDueDateInPast,
@@ -91,9 +93,11 @@ describe('IST Date Handling & Overdue Calculation', () => {
   describe('API integration for today YYYY-MM-DD dueDate', () => {
     let server;
     let baseUrl;
+    let request;
     let assetId;
     let memberId;
     let loanId;
+    const createdUserIds = [];
     const runId = Date.now();
 
     before(async () => {
@@ -101,11 +105,21 @@ describe('IST Date Handling & Overdue Calculation', () => {
       await Asset.init();
       await Member.init();
       await Loan.init();
+      await User.init();
 
       server = http.createServer(app);
       await new Promise((resolve) => server.listen(0, resolve));
       const { port } = server.address();
       baseUrl = `http://127.0.0.1:${port}`;
+
+      const authClient = await createAuthenticatedClient(baseUrl, {
+        displayName: 'DateUtils Test Admin',
+        email: `du.admin.${runId}@example.com`,
+        password: 'TestAdminPass#2026',
+        role: 'admin',
+        createdUserIds,
+      });
+      request = authClient.request;
 
       const asset = await Asset.create({
         name: 'IST Test Laptop',
@@ -129,20 +143,19 @@ describe('IST Date Handling & Overdue Calculation', () => {
       if (loanId) await Loan.deleteOne({ _id: loanId });
       if (assetId) await Asset.deleteOne({ _id: assetId });
       if (memberId) await Member.deleteOne({ _id: memberId });
+      if (createdUserIds.length > 0) await User.deleteMany({ _id: { $in: createdUserIds } });
       if (server) await new Promise((resolve) => server.close(resolve));
       await mongoose.disconnect();
     });
 
     it('POST /api/loans accepts today YYYY-MM-DD in IST and marks isOverdue=false', async () => {
       const todayIST = getTodayISTString();
-      const response = await fetch(`${baseUrl}/api/loans`, {
+      const { status, body } = await request('/api/loans', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ assetId, memberId, dueDate: todayIST }),
       });
-      const body = await response.json();
 
-      assert.equal(response.status, 201);
+      assert.equal(status, 201);
       assert.equal(body.success, true);
       assert.equal(body.data.status, 'ACTIVE');
       assert.equal(body.data.isOverdue, false);

@@ -7,8 +7,10 @@ import MemberFormModal from '../components/MemberFormModal';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Toast from '../components/Toast';
 import { LoadingState, ErrorState, EmptyState } from '../components/StateFeedback';
+import { useAuth } from '../context/AuthContext';
 
 function MembersPage() {
+  const { isAdmin } = useAuth();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -117,14 +119,16 @@ function MembersPage() {
             Manage employees eligible to borrow office equipment.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
-        >
-          <Plus className="h-4 w-4" />
-          Add Member
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
+          >
+            <Plus className="h-4 w-4" />
+            Add Member
+          </button>
+        )}
       </div>
 
       {/* Search & Department Filter */}
@@ -177,10 +181,10 @@ function MembersPage() {
                 <tr>
                   <th className="px-6 py-3.5">Name</th>
                   <th className="px-6 py-3.5">Employee ID</th>
-                  <th className="px-6 py-3.5">Email</th>
+                  {isAdmin && <th className="px-6 py-3.5">Email</th>}
                   <th className="px-6 py-3.5">Department</th>
                   <th className="px-6 py-3.5">Account Status</th>
-                  <th className="px-6 py-3.5 text-right">Actions</th>
+                  {isAdmin && <th className="px-6 py-3.5 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
@@ -190,36 +194,38 @@ function MembersPage() {
                     <td className="px-6 py-3.5 font-mono text-xs text-slate-600">
                       {member.employeeId}
                     </td>
-                    <td className="px-6 py-3.5 text-slate-600">{member.email}</td>
+                    {isAdmin && <td className="px-6 py-3.5 text-slate-600">{member.email}</td>}
                     <td className="px-6 py-3.5 text-slate-600">{member.department}</td>
                     <td className="px-6 py-3.5">
                       <StatusBadge label={member.isActive ? 'Active' : 'Inactive'} />
                     </td>
-                    <td className="px-6 py-3.5 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(member)}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                          aria-label={`Edit ${member.name}`}
-                          title="Edit member"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeactivatingMember(member)}
-                          disabled={!member.isActive}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 disabled:cursor-not-allowed"
-                          aria-label={`Deactivate ${member.name}`}
-                          title={
-                            member.isActive ? 'Deactivate member' : 'Member is already inactive'
-                          }
-                        >
-                          <UserX className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </td>
+                    {isAdmin && (
+                      <td className="px-6 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(member)}
+                            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                            aria-label={`Edit ${member.name}`}
+                            title="Edit member"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeactivatingMember(member)}
+                            disabled={!member.isActive}
+                            className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                            aria-label={`Deactivate ${member.name}`}
+                            title={
+                              member.isActive ? 'Deactivate member' : 'Member is already inactive'
+                            }
+                          >
+                            <UserX className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -5,12 +5,18 @@ import {
   Laptop,
   Users,
   ArrowLeftRight,
+  ShieldCheck,
+  KeyRound,
+  LogOut,
   Menu,
   X,
   PackageCheck,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import ChangePasswordModal from './ChangePasswordModal';
+import Toast from './Toast';
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/assets', label: 'Assets', icon: Laptop },
   { to: '/members', label: 'Members', icon: Users },
@@ -22,16 +28,24 @@ const PAGE_TITLES = {
   '/assets': 'Assets',
   '/members': 'Members',
   '/loans': 'Loans',
+  '/users': 'User Accounts',
 };
 
 function Layout({ children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [toast, setToast] = useState(null);
   const location = useLocation();
+  const { user, isAdmin, logout } = useAuth();
   const pageTitle = PAGE_TITLES[location.pathname] || 'AssetDesk';
+
+  const navItems = isAdmin
+    ? [...BASE_NAV_ITEMS, { to: '/users', label: 'Users', icon: ShieldCheck }]
+    : BASE_NAV_ITEMS;
 
   const renderNavLinks = (onNavigate) => (
     <nav className="mt-6 flex-1 space-y-1 px-3">
-      {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+      {navItems.map(({ to, label, icon: Icon }) => (
         <NavLink
           key={to}
           to={to}
@@ -114,9 +128,31 @@ function Layout({ children }) {
             </button>
             <h1 className="text-lg font-semibold text-slate-900">{pageTitle}</h1>
           </div>
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
-            <span>Workspace Active</span>
+          <div className="flex items-center gap-3">
+            {user && (
+              <div className="hidden sm:flex items-center gap-2 text-xs text-slate-600">
+                <span className="font-medium text-slate-900">{user.displayName}</span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium capitalize text-slate-700">
+                  {user.role}
+                </span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setChangePasswordOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Password</span>
+            </button>
+            <button
+              type="button"
+              onClick={logout}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Logout</span>
+            </button>
           </div>
         </header>
 
@@ -124,6 +160,13 @@ function Layout({ children }) {
           {children}
         </main>
       </div>
+
+      <ChangePasswordModal
+        isOpen={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+        onSuccess={() => setToast({ message: 'Password updated successfully', type: 'success' })}
+      />
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </div>
   );
 }

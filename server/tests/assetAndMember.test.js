@@ -5,25 +5,20 @@ const mongoose = require('mongoose');
 
 const app = require('../src/app');
 const { connectTestDatabase } = require('./helpers/testDatabase');
+const { createAuthenticatedClient } = require('./helpers/testAuth');
 const Asset = require('../src/models/Asset');
 const Member = require('../src/models/Member');
 const Loan = require('../src/models/Loan');
+const User = require('../src/models/User');
 
 let server;
 let baseUrl;
+let request;
 const createdAssetIds = [];
 const createdMemberIds = [];
 const createdLoanIds = [];
+const createdUserIds = [];
 const runId = Date.now();
-
-const request = async (endpoint, options = {}) => {
-  const response = await fetch(`${baseUrl}${endpoint}`, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
-  const body = await response.json();
-  return { status: response.status, body };
-};
 
 describe('Asset & Member Management APIs', () => {
   before(async () => {
@@ -31,11 +26,21 @@ describe('Asset & Member Management APIs', () => {
     await Asset.init();
     await Member.init();
     await Loan.init();
+    await User.init();
 
     server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, resolve));
     const { port } = server.address();
     baseUrl = `http://127.0.0.1:${port}`;
+
+    const authClient = await createAuthenticatedClient(baseUrl, {
+      displayName: 'AssetMember Test Admin',
+      email: `am.admin.${runId}@example.com`,
+      password: 'TestAdminPass#2026',
+      role: 'admin',
+      createdUserIds,
+    });
+    request = authClient.request;
   });
 
   after(async () => {
@@ -47,6 +52,9 @@ describe('Asset & Member Management APIs', () => {
     }
     if (createdMemberIds.length > 0) {
       await Member.deleteMany({ _id: { $in: createdMemberIds } });
+    }
+    if (createdUserIds.length > 0) {
+      await User.deleteMany({ _id: { $in: createdUserIds } });
     }
     if (server) {
       await new Promise((resolve) => server.close(resolve));

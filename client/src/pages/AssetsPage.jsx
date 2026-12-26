@@ -8,8 +8,10 @@ import AssetFormModal from '../components/AssetFormModal';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Toast from '../components/Toast';
 import { LoadingState, ErrorState, EmptyState } from '../components/StateFeedback';
+import { useAuth } from '../context/AuthContext';
 
 function AssetsPage() {
+  const { isAdmin } = useAuth();
   const [assets, setAssets] = useState([]);
   const [activeLoans, setActiveLoans] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -145,14 +147,16 @@ function AssetsPage() {
             Track office hardware, condition, and availability status.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
-        >
-          <Plus className="h-4 w-4" />
-          Add Asset
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
+          >
+            <Plus className="h-4 w-4" />
+            Add Asset
+          </button>
+        )}
       </div>
 
       {/* Search & Filters */}
@@ -269,25 +273,27 @@ function AssetsPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(asset)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeletingAsset(asset)}
-                      disabled={asset.status === 'Borrowed'}
-                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Delete
-                    </button>
-                  </div>
+                  {isAdmin && (
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(asset)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingAsset(asset)}
+                        disabled={asset.status === 'Borrowed'}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -306,7 +312,7 @@ function AssetsPage() {
                     <th className="px-4 py-3">Condition</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3 whitespace-nowrap">Current Holder</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    {isAdmin && <th className="px-4 py-3 text-right">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
@@ -333,33 +339,35 @@ function AssetsPage() {
                       <td className="px-4 py-3 text-slate-700 whitespace-nowrap">
                         {holderByAssetId.get(asset._id) || '—'}
                       </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(asset)}
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                            aria-label={`Edit ${asset.name}`}
-                            title="Edit asset"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeletingAsset(asset)}
-                            disabled={asset.status === 'Borrowed'}
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 disabled:cursor-not-allowed"
-                            aria-label={`Delete ${asset.name}`}
-                            title={
-                              asset.status === 'Borrowed'
-                                ? 'Borrowed assets cannot be deleted'
-                                : 'Delete asset'
-                            }
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
+                      {isAdmin && (
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(asset)}
+                              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                              aria-label={`Edit ${asset.name}`}
+                              title="Edit asset"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeletingAsset(asset)}
+                              disabled={asset.status === 'Borrowed'}
+                              className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                              aria-label={`Delete ${asset.name}`}
+                              title={
+                                asset.status === 'Borrowed'
+                                  ? 'Borrowed assets cannot be deleted'
+                                  : 'Delete asset'
+                              }
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
